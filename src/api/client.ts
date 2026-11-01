@@ -19,6 +19,18 @@ export const DEFAULT_API_BASE_URL = 'http://localhost:8000';
  */
 export const BACKEND_VOLUME_HINT = { normalizedFromHu: [-1000, 1000] as [number, number] };
 
+/**
+ * Como interpretar el volumen de un estudio: si el backend informa `value_kind`
+ * (plan E.6) se usa eso y no se adivina nada; si no (estudios procesados antes de
+ * E.1), se cae a la pista vieja.
+ */
+export function volumeHintFor(study: Pick<Study, 'metadata'> | null | undefined) {
+    const kind = study?.metadata?.value_kind;
+    if (kind === 'hu') return { valueKind: 'hu' as const };
+    if (kind === 'normalized') return { valueKind: 'normalized' as const };
+    return BACKEND_VOLUME_HINT;
+}
+
 export function studyVolumeUrl(baseUrl: string, studyId: string, detailLevel: 'preview' | 'full'): string {
     return `${baseUrl}/estudios/${studyId}/volumen?detail_level=${detailLevel}`;
 }
@@ -47,6 +59,30 @@ export interface Study {
     stage: string | null;
     progress_percent: number | null;
     error_message: string | null;
+    /** Plan E.6 (backends nuevos): advertencias del procesamiento, ej. cortes
+     * remuestreados por separacion no uniforme o un NIfTI 4D reducido. */
+    warnings?: string[];
+    /** Plan E.6: que representan los valores del volumen y su geometria. Ausente
+     * en estudios procesados antes de E.1 (float32 normalizado desde HU [-1000, 1000]). */
+    metadata?: StudyMetadata | null;
+}
+
+export interface StudyMetadata {
+    value_kind: 'hu' | 'normalized';
+    dtype: 'int16' | 'float32';
+    value_min: number;
+    value_max: number;
+    levels: Record<string, { dims: [number, number, number]; spacing_mm: [number, number, number] }>;
+}
+
+export interface RawUploadOptions {
+    /** Ventana declarada (solo si NO son HU): se normaliza a [0, 1] con ella. */
+    valueRange?: [number, number];
+    /** Los valores (con rescale) son HU: se guardan en int16 sin normalizar. */
+    valueKind?: 'hu';
+    /** (pendiente, intercepto), como RescaleSlope/RescaleIntercept de DICOM. */
+    rescale?: [number, number];
+    byteOrder?: 'little' | 'big';
 }
 
 export interface SessionInfo {
@@ -191,12 +227,37 @@ export class AxialApiClient {
         dims: [number, number, number],
         dtype: string,
         spacing: [number, number, number],
-        valueRange?: [number, number],
+        valueRangeOrOptions?: [number, number] | RawUploadOptions,
     ): Promise<Study> {
+        // Firma vieja (5o argumento = valueRange) sigue funcionando.
+        const options: RawUploadOptions = Array.isArray(valueRangeOrOptions)
+            ? { valueRange: valueRangeOrOptions }
+            : (valueRangeOrOptions ?? {});
+        const body: Record<string, unknown> = {
+            filename, dims, dtype, spacing, value_range: options.valueRange ?? null,
+        };
+        if (options.valueKind) body.value_kind = options.valueKind;
+        if (options.rescale) body.rescale = options.rescale;
+        if (options.byteOrder) body.byte_order = options.byteOrder;
         return request<Study>(this.baseUrl, `/estudios/${studyId}/confirmar-subida-raw`, {
             method: 'POST',
             token,
-            body: { filename, dims, dtype, spacing, value_range: valueRange ?? null },
+            body,
+        });
+    }
+
+    /** Camino NIfTI (plan E.5): la cabecera trae dims/spacing/orientacion; solo
+     * se dice como interpretar los valores ("auto" = HU si hay aire, < -500). */
+    async confirmNiftiUpload(
+        token: string,
+        studyId: string,
+        filename: string,
+        valueKind: 'auto' | 'hu' | 'normalized' = 'auto',
+    ): Promise<Study> {
+        return request<Study>(this.baseUrl, `/estudios/${studyId}/confirmar-subida-nifti`, {
+            method: 'POST',
+            token,
+            body: { filename, value_kind: valueKind },
         });
     }
 
