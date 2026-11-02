@@ -15,7 +15,7 @@ import { prepareVolumeInWorker } from './renderer/volumeLoader.ts';
 import { fromHalf } from './renderer/halfFloat.ts';
 import { huToTex, sourceToTextureCoord, type MappingHint, type PreparedVolume } from './renderer/volumeData.ts';
 import {
-    AxialApiClient, BACKEND_VOLUME_HINT, DEFAULT_API_BASE_URL, studyVolumeUrl,
+    AxialApiClient, DEFAULT_API_BASE_URL, studyVolumeUrl, volumeHintFor, type Study,
 } from './api/client.ts';
 import { useAxialStore, type VolumeLoadOptions } from './ui/store/axial.ts';
 import { useSceneStore } from './ui/store/scene.ts';
@@ -1201,13 +1201,17 @@ return 0.5 * log(r) * r / dr * 10.0 + 1.0;
             loadUrl: (url, options = {}) =>
                 fetchAndLoad(url, { cache: options.cache, headers: options.headers }, options.hint),
 
-            loadStudy: (studyId, lod, options = {}) => {
+            loadStudy: async (studyId, lod, options = {}) => {
                 const token = options.token ?? useAxialStore.getState().token;
                 if (!token) throw new Error('Falta token');
+                const headers = { Authorization: `Bearer ${token}`, ...(options.headers ?? {}) };
+                // Metadatos (value_kind) antes de la marca 'solicitud', igual que la UI.
+                const details = await fetch(`${API_BASE_URL}/estudios/${studyId}`, { headers })
+                    .then(r => (r.ok ? r.json() as Promise<Study> : null));
                 return fetchAndLoad(
                     studyVolumeUrl(API_BASE_URL, studyId, lod),
-                    { cache: options.cache, headers: { Authorization: `Bearer ${token}`, ...(options.headers ?? {}) } },
-                    options.hint ?? BACKEND_VOLUME_HINT,
+                    { cache: options.cache, headers },
+                    options.hint ?? volumeHintFor(details),
                 );
             },
 

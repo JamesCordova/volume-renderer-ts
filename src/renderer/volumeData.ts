@@ -110,6 +110,12 @@ export interface MappingHint {
      * Solo se aplica si los datos realmente estan en [0, 1].
      */
     normalizedFromHu?: [number, number];
+    /**
+     * Lo que informa el backend (plan E.6): 'hu' = los valores son HU reales
+     * (int16), 'normalized' = escala sin unidad ya en [0, 1]. Tiene prioridad
+     * sobre cualquier deteccion: no se adivina nada.
+     */
+    valueKind?: 'hu' | 'normalized';
 }
 
 export interface PrepareOptions {
@@ -187,6 +193,12 @@ export function chooseMapping(
     rawMin: number, rawMax: number, isRawU8: boolean, hint: MappingHint | undefined,
     warnings: string[],
 ): ValueMapping {
+    if (hint?.valueKind === 'hu') {
+        return { lo: HU_GLOBAL_RANGE[0], hi: HU_GLOBAL_RANGE[1], kind: 'hu', huScale: 1, huOffset: 0 };
+    }
+    if (hint?.valueKind === 'normalized') {
+        return { lo: 0, hi: 1, kind: 'other', huScale: 1, huOffset: 0 };
+    }
     if (isRawU8) {
         return { lo: 0, hi: 255, kind: 'other', huScale: 1, huOffset: 0 };
     }

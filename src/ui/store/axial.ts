@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import {
-    AxialApiClient, BACKEND_VOLUME_HINT, DEFAULT_API_BASE_URL, type Study, type User,
+    AxialApiClient, DEFAULT_API_BASE_URL, volumeHintFor, type Study, type User,
 } from '../../api/client.ts'
 import { LoadTimeline } from '../../bench/timeline.ts'
 import type { LoadReport } from '../../bench/types.ts'
@@ -46,7 +46,7 @@ function persistToken(token: string | null): void {
 }
 
 export interface VolumeLoadOptions {
-    /** Como interpretar los valores (ver BACKEND_VOLUME_HINT). */
+    /** Como interpretar los valores (ver volumeHintFor en api/client.ts). */
     hint?: MappingHint
     /** Marcas de tiempo ya iniciadas (solicitud/descargado) por quien descargo. */
     timeline?: LoadTimeline
@@ -207,13 +207,18 @@ export const useAxialStore = create<AxialState>((set, get) => ({
             set({ studiesStatus: 'Descargando volumen...' })
             await endCurrentSessionIfAny(sessionId, token)
 
+            // Metadatos del resultado (plan E.6): que representan los valores,
+            // asi el cargador no adivina. Antes de la marca 'solicitud': el tiempo
+            // de carga se sigue midiendo desde el pedido del volumen.
+            const details = await axialClient.getStudy(token, study.id)
+
             // Marcas de tiempo de carga (RF12): solicitud -> descargado aca,
             // el resto (parseado, textura, primer fotograma) en App.ts.
             const timeline = new LoadTimeline()
             timeline.mark('solicitud')
             const buffer = await axialClient.getStudyVolume(token, study.id, detailLevel)
             timeline.mark('descargado')
-            const report = await volumeLoader(buffer, true, { hint: BACKEND_VOLUME_HINT, timeline })
+            const report = await volumeLoader(buffer, true, { hint: volumeHintFor(details), timeline })
 
             const session = await axialClient.startSession(token, study.id)
             await axialClient.recordInteraction(token, session.id, 'cargar_volumen', {
@@ -227,7 +232,8 @@ export const useAxialStore = create<AxialState>((set, get) => ({
                 dims: report.dims,
                 texture_bytes: report.textureBytes,
             }).catch((err) => console.error('No se pudo registrar el tiempo de carga:', err))
-            set({ sessionId: session.id, studiesStatus: `Cargado: ${study.name} (${detailLevel})` })
+            const warnings = details.warnings?.length ? ` -- advertencias: ${details.warnings.join('; ')}` : ''
+            set({ sessionId: session.id, studiesStatus: `Cargado: ${study.name} (${detailLevel})${warnings}` })
         } catch (err) {
             set({ studiesStatus: `Error: ${(err as Error).message}` })
         } finally {
