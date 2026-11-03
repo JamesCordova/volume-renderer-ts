@@ -167,10 +167,18 @@ lo abra en un navegador real (`npm run dev`) y lo pruebe a mano una vez.
   Three.js con el que más se alinea. Convención única: **+X = izquierda del
   paciente** (el derecho del paciente a la izquierda del observador), **+Y =
   superior**, **+Z = anterior**. Se ignora la oblicuidad residual (se avisa).
-- **Normalización**: `uint8` → /255; si los datos tienen mínimo < −500 se
-  asumen HU con rango fijo [−1024, 3071]; los volúmenes del backend actual
-  (float32 en [0,1] desde HU [−1000, 1000]) se reconocen con
-  `BACKEND_VOLUME_HINT`; si no, mín–máx. El volumen queda centrado.
+- **Normalización**: para estudios del backend manda el `value_kind` que
+  informa `GET /estudios/{id}` (`metadata`, plan E.6): `hu` (int16 en HU
+  reales) → rango fijo [−1024, 3071]; `normalized` (float32) → [0, 1]. Sin
+  esa información (estudios procesados antes de E.1, o archivos locales):
+  `uint8` → /255; mínimo < −500 → HU con el mismo rango fijo; float32 en
+  [0, 1] de un backend viejo → HU [−1000, 1000] (`BACKEND_VOLUME_HINT`); si
+  no, mín–máx. El volumen queda centrado.
+- Subida (React): DICOM, RAW (con "los valores son HU" + intercepto y orden
+  de bytes) y NIfTI. Al terminar se muestra el resultado real: advertencias
+  del procesamiento o el motivo del fallo (antes decía "Listo" aunque
+  hubiera fallado). Al cargar un estudio, sus advertencias aparecen en el
+  estado de la biblioteca.
 - Controla `MAX_3D_TEXTURE_SIZE` y falla con un mensaje claro.
 
 ### Instrumentación (RF12, `src/bench/`)
