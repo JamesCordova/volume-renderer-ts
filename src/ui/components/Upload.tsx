@@ -2,13 +2,14 @@ import { useState } from 'react'
 import { useAxialStore } from '../store/axial.ts'
 import UploadDicom from './UploadDicom.tsx'
 import UploadRaw from './UploadRaw.tsx'
+import UploadNifti from './UploadNifti.tsx'
 
-/** Envoltorio con pestañas para las dos subidas -- mostrar ambos formularios
+/** Envoltorio con pestañas para las tres subidas -- mostrar los formularios
  * enteros a la vez (DICOM tiene bastantes campos, RAW mas todavia) haria la
  * pila de la izquierda demasiado larga. */
 export default function Upload() {
     const token = useAxialStore((s) => s.token)
-    const [tab, setTab] = useState<'dicom' | 'raw'>('dicom')
+    const [tab, setTab] = useState<'dicom' | 'raw' | 'nifti'>('dicom')
 
     if (!token) return null
 
@@ -18,6 +19,7 @@ export default function Upload() {
                 {([
                     { key: 'dicom', label: 'DICOM' },
                     { key: 'raw', label: 'RAW' },
+                    { key: 'nifti', label: 'NIfTI' },
                 ] as const).map((option) => (
                     <button
                         key={option.key}
@@ -35,7 +37,7 @@ export default function Upload() {
                 ))}
             </div>
 
-            {tab === 'dicom' ? <UploadDicom /> : <UploadRaw />}
+            {tab === 'dicom' ? <UploadDicom /> : tab === 'raw' ? <UploadRaw /> : <UploadNifti />}
         </div>
     )
 }

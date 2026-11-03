@@ -24,6 +24,12 @@ export default function UploadRaw() {
     const setSpacing = useRawUploadStore((s) => s.setSpacing)
     const setUseValueRange = useRawUploadStore((s) => s.setUseValueRange)
     const setValueRange = useRawUploadStore((s) => s.setValueRange)
+    const isHu = useRawUploadStore((s) => s.isHu)
+    const huIntercept = useRawUploadStore((s) => s.huIntercept)
+    const byteOrder = useRawUploadStore((s) => s.byteOrder)
+    const setIsHu = useRawUploadStore((s) => s.setIsHu)
+    const setHuIntercept = useRawUploadStore((s) => s.setHuIntercept)
+    const setByteOrder = useRawUploadStore((s) => s.setByteOrder)
     const upload = useRawUploadStore((s) => s.upload)
 
     const fileInputRef = useRef<HTMLInputElement>(null)
@@ -106,6 +112,44 @@ export default function UploadRaw() {
                 ))}
             </div>
 
+            <label className="flex flex-col gap-0.5">
+                <span className="text-[10px] text-[var(--color-fg-subtle)]">Orden de bytes</span>
+                <select
+                    value={byteOrder}
+                    disabled={isBusy}
+                    onChange={(e) => setByteOrder(e.target.value as 'little' | 'big')}
+                    className={inputClass}
+                >
+                    <option value="little">little-endian (lo habitual)</option>
+                    <option value="big">big-endian</option>
+                </select>
+            </label>
+
+            <label className="flex items-center gap-1.5">
+                <input
+                    type="checkbox"
+                    checked={isHu}
+                    disabled={isBusy}
+                    onChange={(e) => setIsHu(e.target.checked)}
+                />
+                Los valores son unidades Hounsfield (CT)
+            </label>
+            {isHu && (
+                <label className="flex flex-col gap-0.5">
+                    <span className="text-[10px] text-[var(--color-fg-subtle)]">
+                        Intercepto: HU = valor + intercepto (ej. -1024 si se guardo HU + 1024)
+                    </span>
+                    <input
+                        type="number"
+                        value={huIntercept}
+                        disabled={isBusy}
+                        onChange={(e) => setHuIntercept(Number(e.target.value))}
+                        className={inputClass}
+                    />
+                </label>
+            )}
+
+            {!isHu && (
             <label className="flex items-center gap-1.5">
                 <input
                     type="checkbox"
@@ -113,9 +157,10 @@ export default function UploadRaw() {
                     disabled={isBusy}
                     onChange={(e) => setUseValueRange(e.target.checked)}
                 />
-                Declarar ventana HU (opcional)
+                Declarar ventana de valores (opcional)
             </label>
-            {useValueRange && (
+            )}
+            {!isHu && useValueRange && (
                 <div className="grid grid-cols-2 gap-1.5">
                     <label className="flex flex-col gap-0.5">
                         <span className="text-[10px] text-[var(--color-fg-subtle)]">Ventana: minimo</span>
