@@ -8,8 +8,8 @@
   "fallbackPreset": "rampa_gris",
   "fps": {
     "view": "anterior",
-    "width": 1280,
-    "height": 720,
+    "width": 1920,
+    "height": 1080,
     "warmupSeconds": 2,
     "trajectory": { "rotationSeconds": 20, "zoomSeconds": 10, "zoomFactor": 0.5 }
   },

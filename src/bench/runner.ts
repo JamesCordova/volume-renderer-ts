@@ -35,7 +35,8 @@ export interface ViewsFile {
 }
 
 export interface BenchParams {
-    mode: 'fps' | 'load' | 'capture';
+    /** 'api': solo expone window.__axial (validacion), no mide nada por su cuenta. */
+    mode: 'fps' | 'load' | 'capture' | 'api';
     url: string | null;
     study: string | null;
     lod: 'preview' | 'full';
@@ -65,7 +66,7 @@ export function parseBenchParams(search = window.location.search): BenchParams {
         return v === null || v === '' ? null : Number(v);
     };
     const mode = (q.get('mode') ?? 'fps') as BenchParams['mode'];
-    if (!['fps', 'load', 'capture'].includes(mode)) throw new Error(`mode invalido: ${mode}`);
+    if (!['fps', 'load', 'capture', 'api'].includes(mode)) throw new Error(`mode invalido: ${mode}`);
     return {
         mode,
         url: q.get('url'),
@@ -215,6 +216,12 @@ export async function runBench(api: AxialApi): Promise<void> {
     w.__benchDone = false;
     const status = createStatus();
     const p = parseBenchParams();
+    if (p.mode === 'api') {
+        // Lo maneja un script externo (axial-validate) por window.__axial.
+        status.set('Modo API: listo para validacion');
+        w.__benchDone = true;
+        return;
+    }
     const result: Record<string, unknown> = {
         schema: 'axial-bench/1',
         mode: p.mode,
@@ -238,8 +245,8 @@ export async function runBench(api: AxialApi): Promise<void> {
         api.setJitter(viewsFile.jitter ?? true);
 
         if (p.mode === 'fps') {
-            const width = p.width ?? viewsFile.fps?.width ?? 1280;
-            const height = p.height ?? viewsFile.fps?.height ?? 720;
+            const width = p.width ?? viewsFile.fps?.width ?? 1920;
+            const height = p.height ?? viewsFile.fps?.height ?? 1080;
             api.setSize(width, height, 1);
         }
 
