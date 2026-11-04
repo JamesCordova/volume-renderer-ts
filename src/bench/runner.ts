@@ -308,27 +308,36 @@ export async function runBench(api: AxialApi): Promise<void> {
             const size = p.size ?? viewsFile.captureSize ?? 1024;
             const tile = p.tile ?? viewsFile.tile ?? 256;
             const captures: unknown[] = [];
-            api.setForceInteracting(false); // siempre en reposo (C4 captura con Δs 0,5)
             for (const view of views) {
-                for (const spec of p.configs) {
-                    const config = parseConfigSpec(spec);
-                    status.set(`Captura ${view.id} ${configTag(config)}...`);
+                for (const rawSpec of p.configs) {
+                    // Sufijo "i" (ej. "C4i"): la imagen que se ve MIENTRAS se interactua
+                    // (paso adaptativo con su Δs de interaccion). Sin sufijo: en reposo.
+                    const interacting = rawSpec.endsWith('i');
+                    const config = parseConfigSpec(interacting ? rawSpec.slice(0, -1) : rawSpec);
+                    const step = interacting ? config.interactiveStepVoxels : config.stepVoxels;
+                    const tag = `${config.id}${interacting ? 'i' : ''}@${step}`;
+                    status.set(`Captura ${view.id} ${tag}...`);
                     const preset = api.applyView(view, viewsFile.fallbackPreset);
                     api.setConfig(config.id, config.stepVoxels);
+                    api.setForceInteracting(interacting);
                     const classification = api.flushClassification();
                     await nextFrame();
                     const shot = await api.captureImage(size, tile);
-                    const name = `${view.id}__${config.id}@${config.stepVoxels}.png`;
+                    const effective = api.getRenderState();
+                    api.setForceInteracting(false);
+                    const name = `${view.id}__${tag}.png`;
                     images[name] = shot.dataUrl;
                     captures.push({
-                        view: view.id, config: config.id, stepVoxels: config.stepVoxels, preset,
-                        file: name, width: shot.width, height: shot.height, renderMs: shot.renderMs,
-                        classification, effective: api.getRenderState().effective,
+                        view: view.id, config: `${config.id}${interacting ? 'i' : ''}`, stepVoxels: step,
+                        interacting, preset, file: name, width: shot.width, height: shot.height,
+                        renderMs: shot.renderMs, classification, effective: effective.effective,
+                        renderedStepVoxels: effective.stepVoxels,
                     });
                 }
             }
             result.captures = captures;
-            result.captureNote = 'Capturas en reposo: C4 usa Δs en reposo (0,5), no el de interaccion.';
+            result.captureNote = 'Sin sufijo: en reposo (C4 con Δs 0,5). Sufijo i: durante la interaccion '
+                + '(C4i con Δs 2, la imagen que ve el usuario mientras rota).';
         }
         status.set('Listo');
     } catch (err) {
