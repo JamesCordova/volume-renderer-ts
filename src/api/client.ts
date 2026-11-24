@@ -7,6 +7,22 @@
 
 export const DEFAULT_API_BASE_URL = 'http://localhost:8000';
 
+/**
+ * Como entrega hoy el backend los volumenes CT: float32 normalizado a [0, 1]
+ * desde HU recortado a [-1000, 1000] (worker: normalizacion fija). El
+ * cargador solo usa esta pista si los datos realmente estan en [0, 1]; si el
+ * backend pasa a entregar int16 en HU (plan, E.1) se detecta solo y esto
+ * deja de aplicarse.
+ * Limitacion: los estudios RAW tambien llegan en [0, 1] (min-max o rango
+ * declarado, no necesariamente HU) y hoy no hay forma de distinguirlos
+ * (falta `value_kind` en los metadatos, plan E.6): se asumen HU igual.
+ */
+export const BACKEND_VOLUME_HINT = { normalizedFromHu: [-1000, 1000] as [number, number] };
+
+export function studyVolumeUrl(baseUrl: string, studyId: string, detailLevel: 'preview' | 'full'): string {
+    return `${baseUrl}/estudios/${studyId}/volumen?detail_level=${detailLevel}`;
+}
+
 export class ApiError extends Error {
     status: number;
     constructor(status: number, message: string) {
@@ -190,10 +206,11 @@ export class AxialApiClient {
         token: string,
         studyId: string,
         detailLevel: 'preview' | 'full' = 'full',
+        cache?: RequestCache,
     ): Promise<ArrayBuffer> {
         const response = await fetch(
-            `${this.baseUrl}/estudios/${studyId}/volumen?detail_level=${detailLevel}`,
-            { headers: { Authorization: `Bearer ${token}` } },
+            studyVolumeUrl(this.baseUrl, studyId, detailLevel),
+            { headers: { Authorization: `Bearer ${token}` }, cache },
         );
         if (!response.ok) {
             throw new ApiError(response.status, `no se pudo descargar el volumen (${response.status})`);

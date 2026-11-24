@@ -123,6 +123,107 @@ renderizado) no se probó de forma automatizada — solo su lógica subyacente
 sin errores. Antes de dar esto por "listo para usar", conviene que alguien
 lo abra en un navegador real (`npm run dev`) y lo pruebe a mano una vez.
 
+## Raycasting de la tesis y medición (plan de implementación A, B, F)
+
+### Shader (`src/renderer/VolumeRenderer.ts`, Tabla 10)
+
+- **Δs en vóxeles** (uniform `stepVoxels`; Δs en el mundo = Δs × vóxel más
+  chico). Muestreo sobre una grilla fija del rayo `t_k = t0 + k·Δs`
+  (`t0` = entrada + jitter·Δs). `MAX_STEPS` se calcula por volumen y Δs
+  mínimo y se recompila al cargar. `RAY_STEPS` queda solo para los demos de
+  funciones GLSL.
+- **FT RGBA 1D** (`src/renderer/transferFunction.ts`, 1024 texeles RGBA8)
+  definida por puntos de control en HU o en valor de textura. La opacidad está
+  definida para Δs₀ = 0,5 y se corrige con `α' = 1 − (1 − α)^(Δs/Δs₀)`; los
+  multiplicadores se aplican antes de la corrección. Presets: hueso, tejido
+  blando, pulmón/vía aérea, piel, rampas genéricas y `umbral` (para medir
+  tamaños). El camino viejo (paleta PNG + extinción) sigue para los demos.
+- **Terminación temprana** (`α_acum ≥ α_max`, 0,95), **salto de espacio
+  vacío** (bloques de 8³ con mín/máx que incluyen 1 vóxel de borde,
+  clasificados en CPU contra la FT y el contraste en O(bloques) con una
+  sparse table; reclasificación con debounce de 50 ms y, mientras está
+  pendiente, todos los bloques se marcan "no vacíos" para no mostrar huecos)
+  y **paso adaptativo** (Δs = 2 mientras OrbitControls emite `change`, 0,5 a
+  los 150 ms de quietud). Solo para volúmenes estáticos (`timeCount = 1`).
+- Configuraciones C0–C4 y REF en `src/renderer/configs.ts` (una sola fuente
+  para la UI de desarrollo y el arnés). Se eligen en lil-gui → "Aceleración y
+  FT (tesis)", que también muestra Δs actual, % de bloques vacíos, qué quedó
+  compilado y FPS. Por defecto la app usa C4.
+- Cámara ortográfica (lil-gui o `setCamera({orthographic: true})`): el rayo
+  sale del plano cercano. `getPixelSizeMm()` convierte píxeles a mm.
+- Jitter con semilla fija (nunca `Math.random()` por fotograma salvo que se
+  active "Jitter animado").
+
+### Cargador (`src/renderer/volumeData.ts` + Web Worker)
+
+- Decodificación, orientación, normalización, textura y grilla de bloques en
+  un Web Worker, en una sola pasada sobre arrays tipados (sin `Array.from` ni
+  callbacks por vóxel); los buffers viajan como transferables. float16 por
+  tabla (`halfFloat.ts`); `uint8` va directo a `R8`.
+- Tipos NIfTI 2, 4, 8, 16, 64, 256, 512, 768; `scl_slope`/`scl_inter`
+  (0 = sin escala); big-endian; `xyzt_units` en m/µm → mm; rechaza con causa
+  cabeceras dañadas y tamaños inconsistentes; NaN/inf con advertencia.
+- **Orientación**: lee qform/sform y asigna cada eje de vóxel al eje de
+  Three.js con el que más se alinea. Convención única: **+X = izquierda del
+  paciente** (el derecho del paciente a la izquierda del observador), **+Y =
+  superior**, **+Z = anterior**. Se ignora la oblicuidad residual (se avisa).
+- **Normalización**: `uint8` → /255; si los datos tienen mínimo < −500 se
+  asumen HU con rango fijo [−1024, 3071]; los volúmenes del backend actual
+  (float32 en [0,1] desde HU [−1000, 1000]) se reconocen con
+  `BACKEND_VOLUME_HINT`; si no, mín–máx. El volumen queda centrado.
+- Controla `MAX_3D_TEXTURE_SIZE` y falla con un mensaje claro.
+
+### Instrumentación (RF12, `src/bench/`)
+
+- Marcas de carga `solicitud → descargado → parseado → textura_subida →
+  primer_fotograma` (este último con sincronización de GPU). Al cargar un
+  estudio desde la biblioteca se registran como interacción `tiempo_carga`.
+- `window.__axial` (solo `pnpm dev` o `?bench=1`): `sampleAt(i,j,k)`
+  (intensidad del archivo, como nibabel), `textureValueAt`,
+  `evalTransferFunction[Hu]`, `setConfig`, `setPreset`, `setWindow`,
+  `setCutoff`, `setClipFraction`, `getCamera`/`setCamera`, `applyView`,
+  `captureImage`, `getPixelSizeMm`, `gpuInfo`… (ver `src/bench/types.ts`).
+- **Modo benchmark** `?bench=1&mode=load|fps|capture&url=…|study=…&lod=…&config=C4&reps=5`
+  (sin UI de React). Deja el resultado en `window.__benchResult` (y con
+  `&download=1` lo descarga). Lo maneja `backend-repo/tools` (Playwright +
+  SSIM + estadística); ahí está explicado qué se mide y cómo.
+- Vistas fijas versionadas en `public/bench/views.json`.
+
+### Verificado (Edge 158 en Windows 11, GPU Intel integrada vía ANGLE/D3D11)
+
+Con los fantasmas de `backend-repo/tools` servidos en `public/phantoms/`:
+
+- **CP-R02**: los marcadores guardados en RAS, LPS y "sagital" (PIR) se ven
+  idénticos (SSIM 1,0000 entre las tres) y en su lugar: derecha del paciente
+  a la izquierda en la vista anterior, superior arriba, anterior a la
+  izquierda en la vista lateral izquierda.
+- **CP-R03**: `sampleAt` = nibabel en 20 puntos (diferencia 0, con
+  `scl_slope` 2 / `scl_inter` −1024); alfa de la FT frente a los puntos de
+  control: diferencia máxima 0,39/255.
+- **CP-R01** (ortográfica, umbral a media altura, preset `umbral`): esfera
+  de 80 mm y cubo de 50 mm medidos con error ≤ 0,65 % en los ejes de 0,7 y
+  2,5 mm.
+- **Aceleración** (torso sintético de 1 mm, 3 vistas, 1024²): C2 idéntico a
+  C0 píxel a píxel (diferencia máxima 0/255); C1/C3 difieren ≤ 13/255 solo
+  por la terminación temprana; SSIM frente a REF: C0 ≥ 0,995, C4 ≥ 0,983,
+  C3 con Δs = 2 ≥ 0,955.
+- **Arnés completo** (`axial-bench` → `axial-stats`, trayectoria acortada,
+  2 repeticiones, solo para probar la canalización): torso sintético de
+  1 mm a 1280×720 con FPS sincronizados por fotograma: C0 28,7 → C1 31,7 →
+  C2 84,7 → C3 108,7 → C4 161,3 FPS de mediana (+463 % frente a C0); en
+  preview C0 116 → C4 256. Estos números son del fantasma (mucho aire), no
+  de CT reales: no son resultados de la tesis.
+
+### No verificado
+
+- Firefox y Chrome (no instalados en esta máquina; Edge sí). En Firefox
+  `WEBGL_debug_renderer_info` puede no estar y `layout.frame_rate = 0` debe
+  comprobarse a mano.
+- GPU dedicada (perfil B): la laptop de prueba solo tiene la integrada.
+- Datos CT reales y el flujo contra el backend (solo fantasmas locales).
+- `EXT_disjoint_timer_query_webgl2` (tiempo de GPU): no implementado; la
+  métrica es el tiempo de fotograma sincronizado.
+
 ## Pendiente explícito
 
 - Instrumentar más tipos de interacción además de `rotar_volumen` y

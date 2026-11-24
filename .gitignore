@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# volumenes sinteticos generados por backend-repo/tools (axial-phantoms)
+public/phantoms/

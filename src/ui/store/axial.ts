@@ -1,5 +1,10 @@
 import { create } from 'zustand'
-import { AxialApiClient, DEFAULT_API_BASE_URL, type Study, type User } from '../../api/client.ts'
+import {
+    AxialApiClient, BACKEND_VOLUME_HINT, DEFAULT_API_BASE_URL, type Study, type User,
+} from '../../api/client.ts'
+import { LoadTimeline } from '../../bench/timeline.ts'
+import type { LoadReport } from '../../bench/types.ts'
+import type { MappingHint } from '../../renderer/volumeData.ts'
 
 /**
  * Store compartido entre la capa de React (cuenta + biblioteca de estudios)
@@ -40,7 +45,16 @@ function persistToken(token: string | null): void {
     }
 }
 
-type VolumeLoader = (data: ArrayBuffer, zeroValueAdded: boolean) => Promise<void>
+export interface VolumeLoadOptions {
+    /** Como interpretar los valores (ver BACKEND_VOLUME_HINT). */
+    hint?: MappingHint
+    /** Marcas de tiempo ya iniciadas (solicitud/descargado) por quien descargo. */
+    timeline?: LoadTimeline
+    url?: string | null
+    cache?: RequestCache | null
+}
+
+type VolumeLoader = (data: ArrayBuffer, zeroValueAdded: boolean, options?: VolumeLoadOptions) => Promise<LoadReport>
 
 interface AxialState {
     token: string | null
@@ -193,13 +207,26 @@ export const useAxialStore = create<AxialState>((set, get) => ({
             set({ studiesStatus: 'Descargando volumen...' })
             await endCurrentSessionIfAny(sessionId, token)
 
+            // Marcas de tiempo de carga (RF12): solicitud -> descargado aca,
+            // el resto (parseado, textura, primer fotograma) en App.ts.
+            const timeline = new LoadTimeline()
+            timeline.mark('solicitud')
             const buffer = await axialClient.getStudyVolume(token, study.id, detailLevel)
-            await volumeLoader(buffer, true)
+            timeline.mark('descargado')
+            const report = await volumeLoader(buffer, true, { hint: BACKEND_VOLUME_HINT, timeline })
 
             const session = await axialClient.startSession(token, study.id)
             await axialClient.recordInteraction(token, session.id, 'cargar_volumen', {
                 detail_level: detailLevel,
             })
+            axialClient.recordInteraction(token, session.id, 'tiempo_carga', {
+                detail_level: detailLevel,
+                total_ms: report.totalMs,
+                marks: report.marks,
+                bytes: report.bytes,
+                dims: report.dims,
+                texture_bytes: report.textureBytes,
+            }).catch((err) => console.error('No se pudo registrar el tiempo de carga:', err))
             set({ sessionId: session.id, studiesStatus: `Cargado: ${study.name} (${detailLevel})` })
         } catch (err) {
             set({ studiesStatus: `Error: ${(err as Error).message}` })
