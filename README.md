@@ -214,13 +214,25 @@ Con los fantasmas de `backend-repo/tools` servidos en `public/phantoms/`:
   preview C0 116 → C4 256. Estos números son del fantasma (mucho aire), no
   de CT reales: no son resultados de la tesis.
 
+- **Datos CT reales** (15 volúmenes abiertos, ver `backend-repo/tools`,
+  sección 1b): dims, afín y ejes iguales a nibabel y `sampleAt` exacto en
+  todos. Vía backend (monolito en Docker), cabeza/tórax/abdomen se ven igual
+  que leídos de forma independiente (tras corregir dos bugs del backend).
+- **Corrida de validación del arnés con CT reales vía backend** (Edge, 1
+  repetición, trayectoria completa de 30 s, C0/C3/C4), perfil A = Intel
+  integrada y perfil B = RTX 3050 (forzadas por bandera, GPU comprobada en
+  los 84 JSON): mediana de FPS con C4 en full: tórax 101 (A) / 370 (B),
+  abdomen 109 / 400, cabeza 135 / 500; C0 en full: 17–40 (A) y 80–149 (B).
+  SSIM de C4 frente a REF ≥ 0,97 en todas las vistas. Carga en frío ≤ 5,8 s
+  (full) y ≤ 0,3 s (preview). Es una validación de la canalización, no la
+  medición de la tesis (faltan 5 repeticiones, 10 visitas de carga, todas
+  las configuraciones y Chrome/Firefox).
+
 ### No verificado
 
 - Firefox y Chrome (no instalados en esta máquina; Edge sí). En Firefox
   `WEBGL_debug_renderer_info` puede no estar y `layout.frame_rate = 0` debe
-  comprobarse a mano.
-- GPU dedicada (perfil B): la laptop de prueba solo tiene la integrada.
-- Datos CT reales y el flujo contra el backend (solo fantasmas locales).
+  comprobarse a mano; tampoco hay bandera para elegir la GPU.
 - `EXT_disjoint_timer_query_webgl2` (tiempo de GPU): no implementado; la
   métrica es el tiempo de fotograma sincronizado.
 
