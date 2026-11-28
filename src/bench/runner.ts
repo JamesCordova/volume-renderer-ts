@@ -314,9 +314,7 @@ export async function runBench(api: AxialApi): Promise<void> {
                     // (paso adaptativo con su Δs de interaccion). Sin sufijo: en reposo.
                     const interacting = rawSpec.endsWith('i');
                     const config = parseConfigSpec(interacting ? rawSpec.slice(0, -1) : rawSpec);
-                    const step = interacting ? config.interactiveStepVoxels : config.stepVoxels;
-                    const tag = `${config.id}${interacting ? 'i' : ''}@${step}`;
-                    status.set(`Captura ${view.id} ${tag}...`);
+                    status.set(`Captura ${view.id} ${rawSpec}...`);
                     const preset = api.applyView(view, viewsFile.fallbackPreset);
                     api.setConfig(config.id, config.stepVoxels);
                     api.setForceInteracting(interacting);
@@ -324,6 +322,9 @@ export async function runBench(api: AxialApi): Promise<void> {
                     await nextFrame();
                     const shot = await api.captureImage(size, tile);
                     const effective = api.getRenderState();
+                    // Δs realmente usado (al interactuar puede depender del voxel: ver configs.ts)
+                    const step = effective.stepVoxels;
+                    const tag = `${config.id}${interacting ? 'i' : ''}@${step}`;
                     api.setForceInteracting(false);
                     const name = `${view.id}__${tag}.png`;
                     images[name] = shot.dataUrl;

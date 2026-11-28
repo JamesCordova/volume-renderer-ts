@@ -73,6 +73,7 @@ uniform float extinctionMultiplier;
 
 uniform float time;
 uniform float random;
+uniform float jitterScale;
 
 #if USE_VOLUMETRIC_DEPTH_TEST
 uniform sampler2D depthTexture;
@@ -224,7 +225,8 @@ void main() {
 #endif
 
 #if USE_RANDOM_START
-    float jitter = fract(random + fract(sin(dot(rayDirection, vec3(12.9898, 78.233, 45.164))) * 43758.5453));
+    // jitterScale = 0 apaga el ruido por pixel sin recompilar (C4 lo hace al interactuar).
+    float jitter = jitterScale * fract(random + fract(sin(dot(rayDirection, vec3(12.9898, 78.233, 45.164))) * 43758.5453));
 #else
     float jitter = 0.0;
 #endif
@@ -421,6 +423,7 @@ export interface VolumeUniforms {
     timeCount:             { value: number };
     time:                  { value: number };
     random:                { value: number };
+    jitterScale:           { value: number };
     normalEpsilon:         { value: number };
     palette:               { value: THREE.Texture | null };
     minPaletteValue:       { value: number };
@@ -465,6 +468,7 @@ export default class VolumeRenderer extends THREE.Mesh {
         timeCount:             { value: 0.0 },
         time:                  { value: 0.0 },
         random:                { value: 0.0 },
+        jitterScale:           { value: 1.0 },
         normalEpsilon:         { value: 0.01 },
         palette:               { value: null },
         minPaletteValue:       { value: 0.0 },
@@ -566,6 +570,7 @@ export default class VolumeRenderer extends THREE.Mesh {
         uniforms.volumeOrigin    = this.uniforms.volumeOrigin;
         uniforms.time            = this.uniforms.time;
         uniforms.random          = this.uniforms.random;
+        uniforms.jitterScale     = this.uniforms.jitterScale;
         uniforms.minCutoffValue  = this.uniforms.minCutoffValue;
         uniforms.maxCutoffValue  = this.uniforms.maxCutoffValue;
         uniforms.cutoffFadeRange = this.uniforms.cutoffFadeRange;

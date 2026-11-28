@@ -887,9 +887,25 @@ return 0.5 * log(r) * r / dr * 10.0 + 1.0;
         this.#status.config = config.id;
     }
 
+    #isAdaptiveInteracting(): boolean {
+        return this.#renderConfig.adaptiveStep && (this.#interacting || this.#forceInteracting);
+    }
+
+    /** Δs efectivo: en reposo stepVoxels; al interactuar, el paso de interaccion con su tope
+     * en mm (ver configs.ts), nunca menor que el de reposo. */
     #currentStep(): number {
         const c = this.#renderConfig;
-        return c.adaptiveStep && (this.#interacting || this.#forceInteracting) ? c.interactiveStepVoxels : c.stepVoxels;
+        if (!this.#isAdaptiveInteracting()) return c.stepVoxels;
+        let step = c.interactiveStepVoxels;
+        const voxelMm = this.#volume ? Math.min(...this.#volume.voxelSizeMm) : 0;
+        if (c.interactiveMaxStepMm !== undefined && voxelMm > 0) {
+            step = Math.min(step, c.interactiveMaxStepMm / voxelMm);
+        }
+        return Math.max(c.stepVoxels, step);
+    }
+
+    #currentJitterScale(): number {
+        return this.#isAdaptiveInteracting() && this.#renderConfig.interactiveJitter === false ? 0 : 1;
     }
 
     #classificationSignature(): string {
@@ -1122,6 +1138,7 @@ return 0.5 * log(r) * r / dr * 10.0 + 1.0;
         u.time.value   = this.#time.value;
         u.random.value = this.#animatedJitter ? Math.random() : JITTER_SEED;
         u.stepVoxels.value = this.#currentStep();
+        u.jitterScale.value = this.#currentJitterScale();
 
         this.#pointLight.position.set(
             Math.sin(time * 0.001) * 1.5,
@@ -1288,6 +1305,7 @@ return 0.5 * log(r) * r / dr * 10.0 + 1.0;
             setForceInteracting: (value) => {
                 this.#forceInteracting = value;
                 u.stepVoxels.value = this.#currentStep();
+                u.jitterScale.value = this.#currentJitterScale();
             },
 
             setWindow: (min, max) => {
